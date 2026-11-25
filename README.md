@@ -115,7 +115,7 @@ func main() {
 |------|----|----|------|
 | `PUT /v2/payment-order` | `makePaymentOrder` | `MakePaymentOrder` | 代付下单，收款信息必传（`ReceiptInformation`） |
 | `PUT /v2/collection-order` | `makeCollectionOrder` | `MakeCollectionOrder` | 代收下单，无收款信息，可带 `returnURL` |
-| `GET /v2/payment-order/{identifier}` | `queryPaymentOrder` | `QueryPaymentOrder` | 查单，`identifier` 可传单据号（响应顶层 `uniqueIdentifier`）或商户外部单号；订单层的 `order.uniqueIdentifier` 不参与匹配 |
+| `GET /v2/payment-order/{identifier}` | `queryPaymentOrder` | `QueryPaymentOrder` | 查单，`identifier` 可传单据号（响应顶层 `uniqueIdentifier`）、流水号（`order.serialIdentity`）或商户外部单号；订单层的 `order.uniqueIdentifier` 不参与匹配 |
 | `GET /v2/collection-order/{identifier}` | `queryCollectionOrder` | `QueryCollectionOrder` | 同上 |
 | `GET /v2/account` | `queryAccounts` | `QueryAccounts` | 列签名 `actAs` 成员名下的余额户与保证金户，无入参 |
 | `/v2/*` 之外的端点 | `call<T>(config)` | `access.Call[T](ctx, client, method, path, payload)` | 逃生入口，签名与解信封复用同一条链路 |
@@ -140,7 +140,7 @@ Authorization: Signature usingKey=..&actAs=..&generationTime=..&requestSignature
 
 ## 关键语义
 
-- **三个单号别混**：**单据号** `uniqueIdentifier` 在响应顶层（代收是收款单号、代付是付款单号，各是 `collection_orders` / `payment_orders` 行自己的 uuid）——查单接口认它，商户要存的、订单推送带的都是它；`order.externalIdentifier` 是**商户自己的单号**（下单带进来，成员级唯一）；`order.uniqueIdentifier` 是**订单号**（`orders` 行自己的 uuid，平台下发给渠道当 `externalId` 用的就是它，**查单接口不认它**，拿它去查必然查空）。渠道给出的单号（`internalIdentifier`）**自 2026-11-05 起不再下发**，响应与推送里都读不到；要与渠道侧对账，按渠道自己的账单或找运营取号。
+- **单号别混，对外认流水号**：**流水号** `order.serialIdentity`（2026-11-21 起，`RM` 开头定长 26 位）是平台对外的统一单号——下发给渠道的号、回调定位的号、商户查单与对账用的都是它，建单一次落定、改派渠道不换号；此前的存量单没有这个字段，渠道侧登记的是订单 uuid。**单据号** `uniqueIdentifier` 在响应顶层（代收是收款单号、代付是付款单号，各是 `collection_orders` / `payment_orders` 行自己的 uuid）——查单接口认它，商户要存的、订单推送顶层带的都是它；`order.externalIdentifier` 是**商户自己的单号**（下单带进来，成员级唯一）；`order.uniqueIdentifier` 是**订单号**（`orders` 行自己的 uuid，纯内部标识，**查单接口不认它**，拿它去查必然查空）。渠道给出的单号（`internalIdentifier`）**自 2026-11-05 起不再下发**，响应与推送里都读不到；要与渠道侧对账，按渠道自己的账单或找运营取号。
 - **两个地址别混**：`redirectURL` 是**去**渠道收银台的跳转地址（渠道给的，商户据此把付款人导过去；渠道没给则一直为空）；`returnURL` 是**回**商户的跳转地址（商户下单时登记，平台原样下发渠道，付款人付完后由渠道导回这里）。平台不校验 `returnURL` 归属哪个域名，也不把它拼到 `redirectURL` 上。
 - **币种**：全量开量，ISO 4217 三字码加链上出款用的 USDT 共 167 个，与后端 `Currency` 枚举同一张表（dinero.js 的 `currencies`）。TypeScript 版运行期直接引这张表，导出 `CURRENCIES` 与 `getCurrencyPrecision`（INR 2、VND 0、KWD 3、USDT 6）；Go 版没有标准库币种表，这个包又承诺零第三方依赖，所以同一张表以常量形式落在 `golang/currency.go`（手维护，与 TS 侧同源同序）。能不能换算成交另看该币种有没有配汇率与渠道。
 - **金额**：两侧币种必传，至少一侧金额完整，缺失侧由服务端按命中汇率补齐（找不到汇率直接报错）。`value` 一律为最小币种单位，小数位由币种本身决定（多数为分，VND/JPY 等无小数位，USDT 为 10^-6）。
@@ -155,7 +155,7 @@ Authorization: Signature usingKey=..&actAs=..&generationTime=..&requestSignature
 
 当前只有 Go 版提供入口（`ParseMerchantNotify` + `VerifyMerchantNotify`，规范串与出站签名同源，`Act-As` 固定为 `-`，密钥换成平台的 `platformPrivateKey`），细节见 [`golang/README.md`](golang/README.md)；TypeScript 版把 `platformPublicKey` 传进配置但暂无验签入口。
 
-要点：验签用的路径取**下单时登记的 `callbackURL` 的 pathname**，不是请求到达自己服务时的 `URL.Path`（挂在反代子路径下两者会错开）；报文先拿原始字节验签再解析；推送为至少一次投递，商户要按 `order.externalIdentifier`（商户自己的单号）+ `order.status` 幂等去重，并留主动查单作掉单兜底——查单传的是推送顶层的**单据号**或自己的外部单号，**不是** `order.uniqueIdentifier`。
+要点：验签用的路径取**下单时登记的 `callbackURL` 的 pathname**，不是请求到达自己服务时的 `URL.Path`（挂在反代子路径下两者会错开）；报文先拿原始字节验签再解析；推送为至少一次投递，商户要按 `order.externalIdentifier`（商户自己的单号）+ `order.status` 幂等去重，并留主动查单作掉单兜底——查单传的是推送顶层的**单据号**、`order.serialIdentity`（流水号）或自己的外部单号，**不是** `order.uniqueIdentifier`。
 
 ## 开发
 

@@ -101,8 +101,9 @@ export class RerouteMoneyClient {
   }
 
   /**
-   * 查询代付单 | `identifier` 为付款单号（响应顶层的 `uniqueIdentifier`, 即 `payment_orders` 行自己的 uuid）
-   * 或商户外部单号（`order.externalIdentifier`）; 订单层的 `order.uniqueIdentifier` 不参与匹配, 拿它查必然查空
+   * 查询代付单 | `identifier` 为付款单号（响应顶层的 `uniqueIdentifier`, 即 `payment_orders` 行自己的 uuid）、
+   * 流水号（`order.serialIdentity`）或商户外部单号（`order.externalIdentifier`）;
+   * 订单层的 `order.uniqueIdentifier` 不参与匹配, 拿它查必然查空
    */
   public queryPaymentOrder(identifier: string) {
     return this.call<PaymentOrderResult>({
@@ -113,8 +114,9 @@ export class RerouteMoneyClient {
   }
 
   /**
-   * 查询代收单 | `identifier` 为收款单号（响应顶层的 `uniqueIdentifier`, 即 `collection_orders` 行自己的 uuid）
-   * 或商户外部单号（`order.externalIdentifier`）; 订单层的 `order.uniqueIdentifier` 不参与匹配
+   * 查询代收单 | `identifier` 为收款单号（响应顶层的 `uniqueIdentifier`, 即 `collection_orders` 行自己的 uuid）、
+   * 流水号（`order.serialIdentity`）或商户外部单号（`order.externalIdentifier`）;
+   * 订单层的 `order.uniqueIdentifier` 不参与匹配
    */
   public queryCollectionOrder(identifier: string) {
     return this.call<CollectionOrderResult>({

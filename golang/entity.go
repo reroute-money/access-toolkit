@@ -201,8 +201,12 @@ const (
 // 其余响应字段（渠道、费率、商户/代理关系等）解析时直接忽略。
 // 渠道单号 internalIdentifier 自 2026-11-05 起不再下发, 对账改走渠道侧账单或找运营
 type OrderResult struct {
-	// UniqueIdentifier 订单号 | orders 行自己的 uuid, 下发给渠道当 externalId、订单推送带的也是它;
-	// 查单接口不认它, 商户要存的是单据层的 CollectionOrderResult.UniqueIdentifier / PaymentOrderResult.UniqueIdentifier
+	// SerialIdentity 流水号 | 2026-11-21 起 RM 开头定长 26 位的对外统一单号:
+	// 平台给渠道下发的、回调定位的、商户查单用的都是它; 建单一次落定, 改派渠道不换号。
+	// 此前的存量单没有这个字段, 解析为空串
+	SerialIdentity string `json:"serialIdentity,omitempty"`
+	// UniqueIdentifier 订单号 | orders 行自己的 uuid（纯内部标识）, 存量单渠道侧登记的仍是它;
+	// 查单接口不认它, 商户要存的是单据层的 CollectionOrderResult.UniqueIdentifier / PaymentOrderResult.UniqueIdentifier 或流水号
 	UniqueIdentifier string `json:"uniqueIdentifier"`
 	// ExternalIdentifier 外部单号
 	ExternalIdentifier string `json:"externalIdentifier"`
@@ -232,7 +236,7 @@ type OrderResult struct {
 
 // PaymentOrderResult 代付下单结果
 type PaymentOrderResult struct {
-	// UniqueIdentifier 付款单号 | payment_orders 行自己的 uuid, 查单接口认它（或 order.externalIdentifier）
+	// UniqueIdentifier 付款单号 | payment_orders 行自己的 uuid, 查单接口认它（或 order.serialIdentity 流水号、order.externalIdentifier）
 	UniqueIdentifier string `json:"uniqueIdentifier"`
 	// Order 订单信息
 	Order OrderResult `json:"order"`
@@ -244,7 +248,7 @@ type PaymentOrderResult struct {
 
 // CollectionOrderResult 代收下单结果
 type CollectionOrderResult struct {
-	// UniqueIdentifier 收款单号 | collection_orders 行自己的 uuid, 查单接口认它（或 order.externalIdentifier）
+	// UniqueIdentifier 收款单号 | collection_orders 行自己的 uuid, 查单接口认它（或 order.serialIdentity 流水号、order.externalIdentifier）
 	UniqueIdentifier string `json:"uniqueIdentifier"`
 	// Order 订单信息
 	Order OrderResult `json:"order"`

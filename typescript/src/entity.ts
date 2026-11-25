@@ -123,12 +123,16 @@ export type Money = {
 /**
  * 订单信息 | 只声明商户侧要消费的字段, 其余响应字段（渠道、费率、归属关系等）按未声明处理
  *
- * `uniqueIdentifier` 是 `orders` 行自己的 uuid：平台下发给渠道当 `externalId` 用的就是它,
- * 订单推送里也带着它, 但**查单接口不认它** —— 商户要存的是单据层的
- * `CollectionOrderResult.uniqueIdentifier` / `PaymentOrderResult.uniqueIdentifier`。
+ * `serialIdentity` 是**流水号**（2026-11-21 起）：`RM` 开头定长 26 位, 平台给渠道下发的、
+ * 回调定位的、商户查单用的都是它; 建单一次落定, 改派渠道不换号。此前的存量单没有这个字段。
+ * `uniqueIdentifier` 是 `orders` 行自己的 uuid（纯内部标识）：存量单渠道侧登记的仍是它,
+ * 但**查单接口不认它** —— 商户要存的是单据层的
+ * `CollectionOrderResult.uniqueIdentifier` / `PaymentOrderResult.uniqueIdentifier` 或流水号。
  * 渠道单号（`internalIdentifier`）2026-11-05 起不再下发, 对账改走渠道侧账单或找运营
  */
 export type OrderResult = {
+  /** 流水号 | 对外统一单号（`RM` + 24 位数字）; 2026-11-21 前的存量单为空 */
+  serialIdentity?: string;
   uniqueIdentifier: string;
   externalIdentifier: string;
   type: OrderType;
@@ -149,7 +153,7 @@ export type OrderResult = {
 
 /**
  * 代付单查询结果 | `uniqueIdentifier` 是 `payment_orders` 行自己的 uuid（付款单号）,
- * 查单接口按它或 `order.externalIdentifier`（商户外部单号）定位
+ * 查单接口按它、`order.serialIdentity`（流水号）或 `order.externalIdentifier`（商户外部单号）定位
  */
 export type PaymentOrderResult = {
   uniqueIdentifier: string;
@@ -161,7 +165,7 @@ export type PaymentOrderResult = {
 
 /**
  * 代收单查询结果 | `uniqueIdentifier` 是 `collection_orders` 行自己的 uuid（收款单号）,
- * 查单接口按它或 `order.externalIdentifier`（商户外部单号）定位
+ * 查单接口按它、`order.serialIdentity`（流水号）或 `order.externalIdentifier`（商户外部单号）定位
  */
 export type CollectionOrderResult = {
   uniqueIdentifier: string;

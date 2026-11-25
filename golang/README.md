@@ -76,11 +76,11 @@ func main() {
 ```
 
 - 代收下单：`client.MakeCollectionOrder(ctx, access.CollectionOrder{Order: ...})`，无收款信息。
-- 查询：`client.QueryPaymentOrder(ctx, identifier)` / `client.QueryCollectionOrder(ctx, identifier)`，`identifier` 为**单据号**（下单响应顶层的 `uniqueIdentifier`，即 `collection_orders` / `payment_orders` 行自己的 uuid）或商户外部单号（`order.externalIdentifier`），命中别人的单返回业务错；订单层的 `order.uniqueIdentifier` 不参与匹配，拿它查必然查空。
+- 查询：`client.QueryPaymentOrder(ctx, identifier)` / `client.QueryCollectionOrder(ctx, identifier)`，`identifier` 为**单据号**（下单响应顶层的 `uniqueIdentifier`，即 `collection_orders` / `payment_orders` 行自己的 uuid）、**流水号**（`order.serialIdentity`）或商户外部单号（`order.externalIdentifier`），命中别人的单返回业务错；订单层的 `order.uniqueIdentifier` 不参与匹配，拿它查必然查空。
 - 账户：`client.QueryAccounts(ctx)` 列签名 `actAs` 成员名下的余额户与保证金户，无入参。
 - 幂等：同一 `tenantMember` + `externalIdentifier` 重复下单复用库内单据；金额/收款信息/`returnURL` 不一致时报业务错（换了回跳地址就是另一笔导流口径，静默复用旧单会把付款人导回第一次登记的那个页面）。
 - `/v2/*` 之外的端点用 `access.Call[T](ctx, client, method, path, payload)`（对应 TS 的 `client.call<T>()`）。
-- 三个单号别混：**单据号** `uniqueIdentifier`（响应顶层，代收是收款单号、代付是付款单号，查单接口认它，商户要存的、回调推送顶层带的都是它），`order.externalIdentifier` 是**商户自己的单号**（下单带进来，成员级唯一），`order.uniqueIdentifier` 是**订单号**（另一张表的号，平台下发给渠道当 `externalId` 用的就是它，查单接口不认它，所以不要拿它去查单）。渠道给出的单号（`internalIdentifier`）**自 2026-11-05 起不再下发**，`OrderResult` 里已删掉这个字段，结构体恒为零值；要与渠道侧对账按渠道账单或找运营取号。
+- 单号别混，对外认流水号：**流水号** `order.serialIdentity`（2026-11-21 起，`RM` 开头定长 26 位）是平台对外的统一单号，下发给渠道、回调定位、查单对账都用它，建单落定不换号；存量单没有该字段（`SerialIdentity` 解析为空串）。**单据号** `uniqueIdentifier`（响应顶层，代收是收款单号、代付是付款单号，查单接口认它，商户要存的、回调推送顶层带的都是它），`order.externalIdentifier` 是**商户自己的单号**（下单带进来，成员级唯一），`order.uniqueIdentifier` 是**订单号**（另一张表的号，纯内部标识，查单接口不认它，所以不要拿它去查单）。渠道给出的单号（`internalIdentifier`）**自 2026-11-05 起不再下发**，`OrderResult` 里已删掉这个字段，结构体恒为零值；要与渠道侧对账按渠道账单或找运营取号。
 - 两个地址也别混：`redirectURL` 是**去**渠道收银台的跳转地址（渠道给的，商户据此把付款人导过去；渠道没给则一直为空）；`returnURL` 是**回**商户的跳转地址（商户下单时登记，平台原样下发渠道，付款人付完后由渠道导回这里）。平台都不校验 `returnURL` 归属哪个域名，也不把它拼到 `redirectURL` 上。
 - `order.CancelAt` 是**到点自动撤销的时刻**（下单时定好、改派渠道不重置，指针类型：这列没给就是 nil），到点仍停在 `CREATED` 的单由平台撤成 `CANCELED`，撤销同样推订单推送；`order.CallbackStatus` 是**我方推送的投递进度**（`NOT_REQUIRED`/`PENDING`/`SUCCEEDED`/`FAILED`，登记了回调地址建单就是 `PENDING`，首推报文里带的也是它），只说明通知发出去没有，交易结论以 `order.Status` 与查单为准。
 
@@ -92,7 +92,7 @@ func main() {
 notify, err := access.ParseMerchantNotify(rawBody)  // 报文是业务单据，订单包在 order 里，不带 {code,data} 信封
 if err != nil { /* ErrNotifyBodyInvalid */ }
 // 商户定位自己那笔交易用 notify.Order.ExternalIdentifier，状态用 notify.Order.Status
-// 顶层 notify.UniqueIdentifier 是单据号，可以直接拿去 QueryCollectionOrder / QueryPaymentOrder 回查
+// 顶层 notify.UniqueIdentifier 是单据号, 连同 notify.Order.SerialIdentity（流水号）都可以直接拿去 QueryCollectionOrder / QueryPaymentOrder 回查
 ```
 
 err = access.VerifyMerchantNotify(platformPublicKeyPEM, access.NotifyVerification{
@@ -107,7 +107,7 @@ err = access.VerifyMerchantNotify(platformPublicKeyPEM, access.NotifyVerificatio
 - 规范串与出站请求签名同源（同一个 `signatureContent`），只是 `Act-As` 当前固定为 `-`、签名密钥换成平台的 `platformPrivateKey`；商户验签用的公钥就是下单鉴权时拿到的那把 `platformPublicKey`，无需新增密钥。
 - 时间戳窗口默认 5 分钟（`DefaultNotifyMaxSkew`，与平台校验入站签名的窗口一致），可用 `NotifyVerification.MaxSkew` 调整；`Now` 留零值按当前时间判。
 - 失败原因用 `errors.Is` 区分：`ErrSignatureInvalid`（伪造/报文被改/公钥配错）、`ErrSignatureExpired`、`ErrAuthorizationInvalid`、`ErrPublicKeyInvalid`、`ErrNotifyBodyInvalid`。
-- 推送至少一次投递，重投次数用尽即放弃，商户要按 `notify.Order.ExternalIdentifier`（商户自己的单号）+ `notify.Order.Status` 幂等去重，并留主动查单（`QueryCollectionOrder` / `QueryPaymentOrder`，传推送顶层的单据号或商户自己的外部单号，不要传 `notify.Order.UniqueIdentifier`）作掉单兜底。
+- 推送至少一次投递，重投次数用尽即放弃，商户要按 `notify.Order.ExternalIdentifier`（商户自己的单号）+ `notify.Order.Status` 幂等去重，并留主动查单（`QueryCollectionOrder` / `QueryPaymentOrder`，传推送顶层的单据号、`notify.Order.SerialIdentity`（流水号）或商户自己的外部单号，不要传 `notify.Order.UniqueIdentifier`）作掉单兜底。
 
 ## 鉴权：接口签名方法
 
