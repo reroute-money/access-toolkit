@@ -75,16 +75,18 @@ func NewBlockchainReceipt(chain Chain, address string) ReceiptInformation {
 	return ReceiptInformation{Type: ReceiptTypeBLOCKCHAIN, Chain: chain, Address: address}
 }
 
-// OrderPartyInformationBank 当事人银行信息 | 渠道侧要的开户行与卡号（YourPay 代收 bank_name / bank_card_number）
+// OrderPartyInformationBank 当事人银行信息 | 渠道侧要的开户行、银行账号与卡号（YourPay 代收 bank_name / bank_account_number / bank_card_number）
 type OrderPartyInformationBank struct {
 	// Name 开户行名称 | 可选
 	Name string `json:"name,omitempty"`
+	// AccountNumber 银行账号 | 可选
+	AccountNumber string `json:"accountNumber,omitempty"`
 	// CardNumber 银行卡号 | 可选
 	CardNumber string `json:"cardNumber,omitempty"`
 }
 
 // OrderPartyInformation 单据当事人信息 | OrderRequest.Payer / OrderRequest.Payee 两键共用的自定义身份信息, 全部可选。
-// 渠道适配器优先用商户带进来的值, 缺项才按订单号造占位值; 响应与订单推送不回显这两列, 也不参与幂等比较。
+// 渠道适配器只使用随单实值, 必填缺项由 requiredFields 闸门拦在出站前; 响应与订单推送不回显这两列, 也不参与幂等比较。
 // 字段全可选、没有不合法组合, 照 Product 的惯例不提供构造函数, 直接字面量构造。
 type OrderPartyInformation struct {
 	// IPAddress 当事人终端 IP | 可选

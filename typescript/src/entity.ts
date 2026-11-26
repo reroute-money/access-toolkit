@@ -18,17 +18,19 @@ export type ReceiptInformation =
     }
   | { type: 'BLOCKCHAIN'; chain: 'TRON' | 'ETHEREUM'; address: string };
 
-/** 当事人银行信息 | 渠道侧要的开户行与卡号（YourPay 代收 bank_name / bank_card_number） */
+/** 当事人银行信息 | 渠道侧要的开户行、银行账号与卡号（YourPay 代收 bank_name / bank_account_number / bank_card_number） */
 export type OrderPartyInformationBank = {
   /** 开户行名称 */
   name?: string;
+  /** 银行账号 */
+  accountNumber?: string;
   /** 银行卡号 */
   cardNumber?: string;
 };
 
 /**
  * 单据当事人信息 | `order.payer` / `order.payee` 两键共用的自定义身份信息, 全部可选。
- * 渠道适配器优先用商户带进来的值, 缺项才按订单号造占位值;
+ * 渠道适配器只使用随单实值, 必填缺项由 `requiredFields` 闸门拦在出站前;
  * 响应与订单推送不回显这两列, 也不参与幂等比较
  */
 export type OrderPartyInformation = {
