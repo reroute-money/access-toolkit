@@ -149,6 +149,7 @@ type CollectionOrder struct {
 	Order OrderRequest `json:"order"`
 	// ReturnURL 商户回跳地址 | 付款人完成支付后应回去的页面, 可空;
 	// 平台原样下发渠道, 既不校验它属于哪个域名, 也不拼到 redirectURL 上
+	// 要导流请读 RedirectURL | 响应与推送里的这一列当前回收银台地址, 自己登记的那份请商户侧留存
 	ReturnURL string `json:"returnURL,omitempty"`
 }
 
@@ -254,10 +255,9 @@ type CollectionOrderResult struct {
 	UniqueIdentifier string `json:"uniqueIdentifier"`
 	// Order 订单信息
 	Order OrderResult `json:"order"`
-	// RedirectURL 付款跳转地址 | 渠道给出的收银台地址, 商户据此把付款人导过去; 渠道没给则一直为空
+	// RedirectURL 付款跳转地址 | 我方收银台地址（{收银台基地址}/collection-order/{流水号}）, 商户据此把付款人导过来; 流水号未生成则不下发
+	// 结果里的 returnURL 本结构刻意不声明 | 那一列历史上被回成了收银台地址, 语义不可信, 导流只认 RedirectURL
 	RedirectURL string `json:"redirectURL,omitempty"`
-	// ReturnURL 商户回跳地址 | 下单时登记的原样回显; 付款人付完后由渠道导回这个页面
-	ReturnURL string `json:"returnURL,omitempty"`
 }
 
 // AccountBelongsTo 账户归属
@@ -309,10 +309,9 @@ type MerchantNotify struct {
 	UniqueIdentifier string `json:"uniqueIdentifier"`
 	// Order 订单信息 | 种类、状态、金额、外部单号都在这一层
 	Order OrderResult `json:"order"`
-	// RedirectURL 付款跳转地址 | 仅代收单带, 渠道给的收银台地址
+	// RedirectURL 付款跳转地址 | 仅代收单带, 我方收银台地址（按流水号现拼）, 商户据此导流
+	// 报文里还有一列 returnURL 本结构刻意不声明 | 它历史上被回成收银台地址, 语义不可信, 导流只认 RedirectURL
 	RedirectURL string `json:"redirectURL,omitempty"`
-	// ReturnURL 商户回跳地址 | 仅代收单带, 下单登记的原样回显
-	ReturnURL string `json:"returnURL,omitempty"`
 	// Type 收款方式 | 仅代付单带, 服务端从收款信息推导
 	Type ReceiptType `json:"type,omitempty"`
 	// ReceiptInformation 收款信息回显 | 仅代付单带

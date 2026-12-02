@@ -19,7 +19,7 @@ import (
 // testNotifyBody 平台推送的业务单据报文片段 | 形状取自 OrderCallbackService.buildMerchantNotifyBody
 // 的实际序列化结果（代收推 collection_orders 那一行, 订单包在 order 里, 不带 {code,data} 信封,
 // fees/feeGroups 已被剔除, channel 只剩 name）
-const testNotifyBody = `{"uniqueIdentifier":"6f0f6c1a-2c94-4c1c-9c2f-2a1d3e4b5c6d","redirectURL":"https://checkout.example.com/pay/6f0f6c1a","returnURL":"https://shop.example.com/orders/DJP240101ABCDEFGH/paid","order":{"uniqueIdentifier":"9a8b7c6d-5e4f-4a1b-8c9d-0e1f2a3b4c5d","externalIdentifier":"DJP240101ABCDEFGH","status":"SUCCEEDED","cancelAt":"2026-11-16T00:00:00.000Z","type":"COLLECTION","amount":{"currency":"INR","value":100000},"paymentAmount":{"currency":"INR","value":100000},"receiptAmount":{"currency":"USDT","value":11700000},"product":{"type":"ONLINE_RECEIVE","name":"线上代收"},"callbackURL":"https://shop.example.com/api/v1/payments/webhook/reroute","callbackStatus":"SUCCEEDED","channel":{"name":"Reroute Money"},"createdAt":"2026-10-09T00:00:00.000Z","updatedAt":"2026-10-09T00:01:00.000Z"}}`
+const testNotifyBody = `{"uniqueIdentifier":"6f0f6c1a-2c94-4c1c-9c2f-2a1d3e4b5c6d","redirectURL":"https://cashdesk.example.com/collection-order/RM202611090000001000000001","returnURL":"https://shop.example.com/orders/DJP240101ABCDEFGH/paid","order":{"uniqueIdentifier":"9a8b7c6d-5e4f-4a1b-8c9d-0e1f2a3b4c5d","externalIdentifier":"DJP240101ABCDEFGH","status":"SUCCEEDED","cancelAt":"2026-11-16T00:00:00.000Z","type":"COLLECTION","amount":{"currency":"INR","value":100000},"paymentAmount":{"currency":"INR","value":100000},"receiptAmount":{"currency":"USDT","value":11700000},"product":{"type":"ONLINE_RECEIVE","name":"线上代收"},"callbackURL":"https://shop.example.com/api/v1/payments/webhook/reroute","callbackStatus":"SUCCEEDED","channel":{"name":"Reroute Money"},"createdAt":"2026-10-09T00:00:00.000Z","updatedAt":"2026-10-09T00:01:00.000Z"}}`
 
 const (
 	testNotifyPath           = "/api/v1/payments/webhook/reroute"
@@ -263,12 +263,11 @@ func TestParseMerchantNotify(t *testing.T) {
 	if notify.UniqueIdentifier != "6f0f6c1a-2c94-4c1c-9c2f-2a1d3e4b5c6d" {
 		t.Errorf("uniqueIdentifier = %q", notify.UniqueIdentifier)
 	}
-	if notify.RedirectURL != "https://checkout.example.com/pay/6f0f6c1a" {
+	// 导流只认 redirectURL | 我方收银台地址按流水号现拼, 渠道回填的原始支付页不进商户报文
+	if notify.RedirectURL != "https://cashdesk.example.com/collection-order/RM202611090000001000000001" {
 		t.Errorf("redirectURL = %q", notify.RedirectURL)
 	}
-	if notify.ReturnURL != "https://shop.example.com/orders/DJP240101ABCDEFGH/paid" {
-		t.Errorf("returnURL = %q", notify.ReturnURL)
-	}
+	// 报文里那列 returnURL 结构体不声明、解析时忽略 | 它历史上被回成收银台地址, 语义不可信
 	// 交易事实在 order 那一层
 	if notify.Order.ExternalIdentifier != "DJP240101ABCDEFGH" {
 		t.Errorf("order.externalIdentifier = %q", notify.Order.ExternalIdentifier)

@@ -80,6 +80,8 @@ export type CollectionOrder = {
   /**
    * 商户回跳地址 | 付款人完成支付后应回去的页面, 可空;
    * 服务端原样下发渠道, 既不校验它属于哪个域名, 也不拼到 `redirectURL` 上
+   *
+   * 要导流请读 `redirectURL` | 响应与推送里的这一列当前回收银台地址, 自己登记的那份请商户侧留存
    */
   returnURL?: string;
 };
@@ -172,10 +174,12 @@ export type PaymentOrderResult = {
 export type CollectionOrderResult = {
   uniqueIdentifier: string;
   order: OrderResult;
-  /** 付款跳转地址 | 渠道给出的收银台地址, 商户据此把付款人导过去; 渠道没给则一直为空 */
+  /**
+   * 付款跳转地址 | 我方收银台地址（`{收银台基地址}/collection-order/{流水号}`）, 商户据此把付款人导过来; 流水号未生成则不下发
+   *
+   * 结果里的 `returnURL` 本类型刻意不声明 | 那一列历史上被回成了收银台地址, 语义不可信, 导流只认 `redirectURL`
+   */
   redirectURL?: string;
-  /** 商户回跳地址 | 下单时登记的原样回显; 付款人付完后由渠道导回这个页面 */
-  returnURL?: string;
 };
 
 /** 账户 | 请求方成员名下的余额户与保证金户, 余额为最小币种单位（小数位由币种决定） */

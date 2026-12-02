@@ -10,9 +10,9 @@ go get github.com/reroute-money/access-toolkit/golang
 
 module path 指向仓库的 `golang/` 子目录：Go 对 `github.com` 是硬编码解析（不会去问你自己域名的 `?go-get=1`），所以这条依赖本仓库是 **public** 的 `github.com/reroute-money/access-toolkit`，且本目录是仓库里唯一的 Go module（`typescript/` 不参与解析）。
 
-发版打 tag 两种都行：优先带子目录前缀的 `golang/v0.0.6`（语义明确）；仓库级 `v0.0.6` 也有效，Go 在找不到前缀标签时回落到仓库级标签。首个标签 `golang/v0.0.1`（2026-10-22），当前最新 `golang/v0.0.6`（2026-11-27），上面那条 `go get` 与 `@latest` 解析到最新标签，不再是从默认分支取的伪版本；想钉住版本就写 `go get github.com/reroute-money/access-toolkit/golang@v0.0.6`。
+发版打 tag 两种都行：优先带子目录前缀的 `golang/v0.0.7`（语义明确）；仓库级 `v0.0.7` 也有效，Go 在找不到前缀标签时回落到仓库级标签。首个标签 `golang/v0.0.1`（2026-10-22），当前最新 `golang/v0.0.7`（2026-12-03），上面那条 `go get` 与 `@latest` 解析到最新标签，不再是从默认分支取的伪版本；想钉住版本就写 `go get github.com/reroute-money/access-toolkit/golang@v0.0.7`。
 
-`v0.0.1` 里没有 `OrderResult.CancelAt`、`OrderResult.CallbackStatus` 和 `OrderStatusCanceled`——用这两个字段或要判撤销态请先升到 `v0.0.2`（旧版 json 解析会把未声明的列直接丢弃，不报错）。**`v0.0.3` 破坏性**：`OrderResult.InternalIdentifier` 已删除（渠道单号不再下发，读它的调用点会编译失败），响应里的产品层类型从 `Product` 换成 `OrderProduct`（`Type` + 展示名 `Name`；只读 `.Product.Type` 的代码不用改）。`v0.0.4` 非破坏：`OrderRequest` 新增 `Payer` / `Payee` 两键（同为 `*OrderPartyInformation`，字段全可选：`IPAddress` / `RealName` / `PhoneNumber`（带区号）/ `EmailAddress` / `Bank{ Name, CardNumber }`），适配器优先用带进来的值、缺项才按订单号造占位；响应与订单推送不回显这两列，也不参与幂等比较。
+`v0.0.1` 里没有 `OrderResult.CancelAt`、`OrderResult.CallbackStatus` 和 `OrderStatusCanceled`——用这两个字段或要判撤销态请先升到 `v0.0.2`（旧版 json 解析会把未声明的列直接丢弃，不报错）。**`v0.0.3` 破坏性**：`OrderResult.InternalIdentifier` 已删除（渠道单号不再下发，读它的调用点会编译失败），响应里的产品层类型从 `Product` 换成 `OrderProduct`（`Type` + 展示名 `Name`；只读 `.Product.Type` 的代码不用改）。`v0.0.4` 非破坏：`OrderRequest` 新增 `Payer` / `Payee` 两键（同为 `*OrderPartyInformation`，字段全可选：`IPAddress` / `RealName` / `PhoneNumber`（带区号）/ `EmailAddress` / `Bank{ Name, CardNumber }`），适配器优先用带进来的值、缺项才按订单号造占位；响应与订单推送不回显这两列，也不参与幂等比较。**`v0.0.7` 有一处类型层破坏**：代收结果 `CollectionOrderResult` 与订单推送 `MerchantNotify` 不再声明 `ReturnURL`（报文里那一列服务端照发，只是结构体不接），付款跳转地址读 `RedirectURL`——我方收银台地址，按流水号现拼，流水号还没生成时整列不下发；下单入参 `ReturnURL` 不变。
 
 **这个版本有一处不兼容改动**：`ReceiptInformation` 的收款行编码字段是 `BankCode`（原 `IndianFinancialSystemCode`，因该列印度填 IFSC、菲律宾填助记码、墨西哥填 SPEI 行号、巴基斯坦填银行码，改成通路中性的名字），升级时同步改调用点与 json 键名 `bankCode`。
 
@@ -81,7 +81,7 @@ func main() {
 - 幂等：同一 `tenantMember` + `externalIdentifier` 重复下单复用库内单据；金额/收款信息/`returnURL` 不一致时报业务错（换了回跳地址就是另一笔导流口径，静默复用旧单会把付款人导回第一次登记的那个页面）。
 - `/v2/*` 之外的端点用 `access.Call[T](ctx, client, method, path, payload)`（对应 TS 的 `client.call<T>()`）。
 - 单号别混，对外认流水号：**流水号** `order.serialIdentity`（2026-11-21 起，`RM` 开头定长 26 位）是平台对外的统一单号，下发给渠道、回调定位、查单对账都用它，建单落定不换号；存量单没有该字段（`SerialIdentity` 解析为空串）。**单据号** `uniqueIdentifier`（响应顶层，代收是收款单号、代付是付款单号，查单接口认它，商户要存的、回调推送顶层带的都是它），`order.externalIdentifier` 是**商户自己的单号**（下单带进来，成员级唯一），`order.uniqueIdentifier` 是**订单号**（另一张表的号，纯内部标识，查单接口不认它，所以不要拿它去查单）。渠道给出的单号（`internalIdentifier`）**自 2026-11-05 起不再下发**，`OrderResult` 里已删掉这个字段，结构体恒为零值；要与渠道侧对账按渠道账单或找运营取号。
-- 两个地址也别混：`redirectURL` 是**去**渠道收银台的跳转地址（渠道给的，商户据此把付款人导过去；渠道没给则一直为空）；`returnURL` 是**回**商户的跳转地址（商户下单时登记，平台原样下发渠道，付款人付完后由渠道导回这里）。平台都不校验 `returnURL` 归属哪个域名，也不把它拼到 `redirectURL` 上。
+- 导流读 `RedirectURL`：代收响应与订单推送里的 `redirectURL` 是**我方收银台地址**（`{收银台基地址}/collection-order/{流水号}`），商户据此把付款人导过去；流水号还没生成时整列不下发。`returnURL` 只作为**下单入参**（付款完成后由收银台带着单号与状态跳回这里）——响应与推送里那一列回的不是登记值（历史上被回成收银台地址），语义不可信，所以 `CollectionOrderResult` 与 `MerchantNotify` 都不声明这个字段；登记的那份请商户侧自己留存。平台不校验登记值归属哪个域名；渠道回填的原始支付页只给我方收银台，不进商户报文。
 - `order.CancelAt` 是**到点自动撤销的时刻**（下单时定好、改派渠道不重置，指针类型：这列没给就是 nil），到点仍停在 `CREATED` 的单由平台撤成 `CANCELED`，撤销同样推订单推送；`order.CallbackStatus` 是**我方推送的投递进度**（`NOT_REQUIRED`/`PENDING`/`SUCCEEDED`/`FAILED`，登记了回调地址建单就是 `PENDING`，首推报文里带的也是它），只说明通知发出去没有，交易结论以 `order.Status` 与查单为准。
 
 ## 订单推送验签（我方→商户）

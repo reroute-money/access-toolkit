@@ -11,14 +11,14 @@ Reroute Money 接入点 REST `/v2/*` 的官方客户端 | 同一套签名鉴权�
 
 ## 安装
 
-Go 版直接可 `go get`（本仓库 public，module path 指向 `golang/` 子目录，最新标签 `golang/v0.0.6`）：
+Go 版直接可 `go get`（本仓库 public，module path 指向 `golang/` 子目录，最新标签 `golang/v0.0.7`）：
 
 ```bash
 go get github.com/reroute-money/access-toolkit/golang          # 取最新标签
-go get github.com/reroute-money/access-toolkit/golang@v0.0.6   # 钉版本
+go get github.com/reroute-money/access-toolkit/golang@v0.0.7   # 钉版本
 ```
 
-`v0.0.2`（2026-11-05）起 `OrderResult` 才带 `CancelAt`（到点自动撤销的时刻）与 `CallbackStatus`（订单推送的投递进度），`OrderStatus` 也才声明 `CANCELED`——`v0.0.1` 里这三个都没有，旧版会把它们解析丢弃。**`v0.0.3` 是破坏性版本**：`OrderResult` 删掉 `InternalIdentifier`（渠道单号自 2026-11-05 起不再下发），响应里的产品层从 `Product` 换成带 `Name` 的 `OrderProduct`（读 `.Product.Type` 的调用点不受影响）。`v0.0.4`（2026-11-17）非破坏：`OrderRequest` 新增当事人信息两键 `payer` / `payee`（同形态、字段全可选：`ipAddress` / `realName` / `phoneNumber`（带区号）/ `emailAddress` / `bank{ name, cardNumber }`），渠道适配器优先用商户带进来的值、缺项才按订单号造占位；响应与订单推送不回显这两列，也不参与幂等比较。npm 侧 `0.0.3` 没有单独发过，`0.0.2` 之后直接发 `0.0.4`，装到 `latest` 的商户会一次吃到上面两段口径。
+`v0.0.2`（2026-11-05）起 `OrderResult` 才带 `CancelAt`（到点自动撤销的时刻）与 `CallbackStatus`（订单推送的投递进度），`OrderStatus` 也才声明 `CANCELED`——`v0.0.1` 里这三个都没有，旧版会把它们解析丢弃。**`v0.0.3` 是破坏性版本**：`OrderResult` 删掉 `InternalIdentifier`（渠道单号自 2026-11-05 起不再下发），响应里的产品层从 `Product` 换成带 `Name` 的 `OrderProduct`（读 `.Product.Type` 的调用点不受影响）。`v0.0.4`（2026-11-17）非破坏：`OrderRequest` 新增当事人信息两键 `payer` / `payee`（同形态、字段全可选：`ipAddress` / `realName` / `phoneNumber`（带区号）/ `emailAddress` / `bank{ name, cardNumber }`），渠道适配器优先用商户带进来的值、缺项才按订单号造占位；响应与订单推送不回显这两列，也不参与幂等比较。npm 侧 `0.0.3` 没有单独发过，`0.0.2` 之后直接发 `0.0.4`，装到 `latest` 的商户会一次吃到上面两段口径。**`0.0.7`（2026-12-03）有一处类型层破坏**：代收结果类型 `CollectionOrderResult` 不再声明 `returnURL`（报文里那一列服务端照发，只是类型不接），付款跳转地址读 `redirectURL`——我方收银台地址，按流水号现拼，流水号还没生成时整列不下发；下单入参 `returnURL` 不变。
 
 TypeScript 版已发布到 npm（`@reroute.money/access-toolkit`，`latest` 起 `0.0.1`）：
 
@@ -141,7 +141,7 @@ Authorization: Signature usingKey=..&actAs=..&generationTime=..&requestSignature
 ## 关键语义
 
 - **单号别混，对外认流水号**：**流水号** `order.serialIdentity`（2026-11-21 起，`RM` 开头定长 26 位）是平台对外的统一单号——下发给渠道的号、回调定位的号、商户查单与对账用的都是它，建单一次落定、改派渠道不换号；此前的存量单没有这个字段，渠道侧登记的是订单 uuid。**单据号** `uniqueIdentifier` 在响应顶层（代收是收款单号、代付是付款单号，各是 `collection_orders` / `payment_orders` 行自己的 uuid）——查单接口认它，商户要存的、订单推送顶层带的都是它；`order.externalIdentifier` 是**商户自己的单号**（下单带进来，成员级唯一）；`order.uniqueIdentifier` 是**订单号**（`orders` 行自己的 uuid，纯内部标识，**查单接口不认它**，拿它去查必然查空）。渠道给出的单号（`internalIdentifier`）**自 2026-11-05 起不再下发**，响应与推送里都读不到；要与渠道侧对账，按渠道自己的账单或找运营取号。
-- **两个地址别混**：`redirectURL` 是**去**渠道收银台的跳转地址（渠道给的，商户据此把付款人导过去；渠道没给则一直为空）；`returnURL` 是**回**商户的跳转地址（商户下单时登记，平台原样下发渠道，付款人付完后由渠道导回这里）。平台不校验 `returnURL` 归属哪个域名，也不把它拼到 `redirectURL` 上。
+- **导流读 `redirectURL`**：代收响应与订单推送里的 `redirectURL` 是**我方收银台地址**（`{收银台基地址}/collection-order/{流水号}`），商户据此把付款人导过去；这笔单的流水号还没生成时整列不下发。`returnURL` 只作为**下单入参**（付款完成后由收银台带着单号与状态跳回这里）——响应与推送里那一列回的不是登记值（历史上被回成收银台地址），语义不可信，所以两个 SDK 的结果类型都不声明它；登记的那份请商户侧自己留存。平台不校验登记值归属哪个域名；渠道回填的原始支付页只给我方收银台，不进商户报文。
 - **币种**：全量开量，ISO 4217 三字码加链上出款用的 USDT 共 167 个，与后端 `Currency` 枚举同一张表（dinero.js 的 `currencies`）。TypeScript 版运行期直接引这张表，导出 `CURRENCIES` 与 `getCurrencyPrecision`（INR 2、VND 0、KWD 3、USDT 6）；Go 版没有标准库币种表，这个包又承诺零第三方依赖，所以同一张表以常量形式落在 `golang/currency.go`（手维护，与 TS 侧同源同序）。能不能换算成交另看该币种有没有配汇率与渠道。
 - **金额**：两侧币种必传，至少一侧金额完整，缺失侧由服务端按命中汇率补齐（找不到汇率直接报错）。`value` 一律为最小币种单位，小数位由币种本身决定（多数为分，VND/JPY 等无小数位，USDT 为 10^-6）。
 - **幂等**：同一 `tenantMember` + `externalIdentifier` 重复下单复用库内单据；金额、收款信息、`returnURL` 不一致时报业务错——换了回跳地址就是另一笔导流口径，静默复用旧单会把付款人导回第一次登记的那个页面。
