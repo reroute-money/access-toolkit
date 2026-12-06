@@ -126,7 +126,7 @@ export class RerouteMoneyClient {
   }
 
   /**
-   * 补录付款凭证（渠道补单）| `identifier` 与查单同口径：收款单号（响应顶层的 `uniqueIdentifier`, 即
+   * 渠道补单（补录付款凭证）| `identifier` 与查单同口径：收款单号（响应顶层的 `uniqueIdentifier`, 即
    * `collection_orders` 行自己的 uuid）、流水号（`order.serialIdentity`）或商户外部单号（`order.externalIdentifier`）;
    * 订单层的 `order.uniqueIdentifier` 不参与匹配
    *
@@ -138,7 +138,7 @@ export class RerouteMoneyClient {
    *
    * 回包的 `data` 是空对象 | 本接口只报成没成, 凭证内容不对外回显
    */
-  public supplyPaymentCredential(
+  public recoverCollectionOrder(
     identifier: string,
     paymentCredential: PaymentCredential,
   ) {

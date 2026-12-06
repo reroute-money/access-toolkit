@@ -11,14 +11,14 @@ Reroute Money 接入点 REST `/v2/*` 的官方客户端 | 同一套签名鉴权�
 
 ## 安装
 
-Go 版直接可 `go get`（本仓库 public，module path 指向 `golang/` 子目录，最新标签 `golang/v0.0.9`）：
+Go 版直接可 `go get`（本仓库 public，module path 指向 `golang/` 子目录，最新标签 `golang/v0.1.0`）：
 
 ```bash
 go get github.com/reroute-money/access-toolkit/golang          # 取最新标签
-go get github.com/reroute-money/access-toolkit/golang@v0.0.9   # 钉版本
+go get github.com/reroute-money/access-toolkit/golang@v0.1.0   # 钉版本
 ```
 
-`v0.0.2`（2026-11-05）起 `OrderResult` 才带 `CancelAt`（到点自动撤销的时刻）与 `CallbackStatus`（订单推送的投递进度），`OrderStatus` 也才声明 `CANCELED`——`v0.0.1` 里这三个都没有，旧版会把它们解析丢弃。**`v0.0.3` 是破坏性版本**：`OrderResult` 删掉 `InternalIdentifier`（渠道单号自 2026-11-05 起不再下发），响应里的产品层从 `Product` 换成带 `Name` 的 `OrderProduct`（读 `.Product.Type` 的调用点不受影响）。`v0.0.4`（2026-11-17）非破坏：`OrderRequest` 新增当事人信息两键 `payer` / `payee`（同形态、字段全可选：`ipAddress` / `realName` / `phoneNumber`（带区号）/ `emailAddress` / `bank{ name, cardNumber }`），渠道适配器优先用商户带进来的值、缺项才按订单号造占位；响应与订单推送不回显这两列，也不参与幂等比较。npm 侧 `0.0.3` 没有单独发过，`0.0.2` 之后直接发 `0.0.4`，装到 `latest` 的商户会一次吃到上面两段口径。**`0.0.7`（2026-12-03）有一处类型层破坏**：代收结果类型 `CollectionOrderResult` 不再声明 `returnURL`（报文里那一列服务端照发，只是类型不接），付款跳转地址读 `redirectURL`——我方收银台地址，按流水号现拼，流水号还没生成时整列不下发；下单入参 `returnURL` 不变。`0.0.8`（2026-12-06）非破坏：代收建单 `order.paymentMethod` 与响应回显（`bKash` / `Nagad` / `JazzCash` / `Easypaisa`），收款形态补 `WALLET`（`accountNumber`），`UPI` 转为弃用（类型与解析保留，存量单照读）。**`0.0.9`（2026-12-06）非破坏**：新增代收付款凭证补录入口——TS `client.supplyPaymentCredential(identifier, paymentCredential)` / Go `client.SupplyPaymentCredential(ctx, identifier, access.PaymentCredential{...})`，打 `PATCH /v2/collection-order/{identifier}`，细节见「端点」与「关键语义」。
+`v0.0.2`（2026-11-05）起 `OrderResult` 才带 `CancelAt`（到点自动撤销的时刻）与 `CallbackStatus`（订单推送的投递进度），`OrderStatus` 也才声明 `CANCELED`——`v0.0.1` 里这三个都没有，旧版会把它们解析丢弃。**`v0.0.3` 是破坏性版本**：`OrderResult` 删掉 `InternalIdentifier`（渠道单号自 2026-11-05 起不再下发），响应里的产品层从 `Product` 换成带 `Name` 的 `OrderProduct`（读 `.Product.Type` 的调用点不受影响）。`v0.0.4`（2026-11-17）非破坏：`OrderRequest` 新增当事人信息两键 `payer` / `payee`（同形态、字段全可选：`ipAddress` / `realName` / `phoneNumber`（带区号）/ `emailAddress` / `bank{ name, cardNumber }`），渠道适配器优先用商户带进来的值、缺项才按订单号造占位；响应与订单推送不回显这两列，也不参与幂等比较。npm 侧 `0.0.3` 没有单独发过，`0.0.2` 之后直接发 `0.0.4`，装到 `latest` 的商户会一次吃到上面两段口径。**`0.0.7`（2026-12-03）有一处类型层破坏**：代收结果类型 `CollectionOrderResult` 不再声明 `returnURL`（报文里那一列服务端照发，只是类型不接），付款跳转地址读 `redirectURL`——我方收银台地址，按流水号现拼，流水号还没生成时整列不下发；下单入参 `returnURL` 不变。`0.0.8`（2026-12-06）非破坏：代收建单 `order.paymentMethod` 与响应回显（`bKash` / `Nagad` / `JazzCash` / `Easypaisa`），收款形态补 `WALLET`（`accountNumber`），`UPI` 转为弃用（类型与解析保留，存量单照读）。**`0.0.9`（2026-12-06）非破坏**：新增代收付款凭证补录入口（打 `PATCH /v2/collection-order/{identifier}`），但那一版快照里的方法叫 TS `client.supplyPaymentCredential` / Go `client.SupplyPaymentCredential`。**`0.1.0`（2026-12-06，版本号口径「逢 10 进 1」：`0.0.x` 走到 9 之后进位成 `0.1.0`）把方法改成与渠道适配器同名**：TS `client.recoverCollectionOrder(identifier, paymentCredential)` / Go `client.RecoverCollectionOrder(ctx, identifier, access.PaymentCredential{...})`，载荷类型 `RecoverCollectionOrderRequest`。`v0.0.9` 的旧名在已缓存它的环境里撤不回，要按新名调用就直接升 `@v0.1.0`（`@latest` 亦指它）；npm 侧 TS 同批抬到 `0.1.0`。细节见「端点」与「关键语义」。
 
 TypeScript 版已发布到 npm（`@reroute.money/access-toolkit`，`latest` 起 `0.0.1`）：
 
@@ -117,7 +117,7 @@ func main() {
 | `PUT /v2/collection-order` | `makeCollectionOrder` | `MakeCollectionOrder` | 代收下单，无收款信息，可带 `returnURL` 与可选 `paymentMethod`（`bKash` / `Nagad` / `JazzCash` / `Easypaisa`，大小写逐字精确） |
 | `GET /v2/payment-order/{identifier}` | `queryPaymentOrder` | `QueryPaymentOrder` | 查单，`identifier` 可传单据号（响应顶层 `uniqueIdentifier`）、流水号（`order.serialIdentity`）或商户外部单号；订单层的 `order.uniqueIdentifier` 不参与匹配 |
 | `GET /v2/collection-order/{identifier}` | `queryCollectionOrder` | `QueryCollectionOrder` | 同上 |
-| `PATCH /v2/collection-order/{identifier}` | `supplyPaymentCredential` | `SupplyPaymentCredential` | 补录付款凭证并推渠道补单，`identifier` 与查单同口径；`paymentCredential` 两键去空白后必给其一（图片只收 base64 data URL），**仅 `PROCESSING` 可补**（其余状态 422），回包 `data` 为空对象 |
+| `PATCH /v2/collection-order/{identifier}` | `recoverCollectionOrder` | `RecoverCollectionOrder` | 补录付款凭证并推渠道补单，`identifier` 与查单同口径；`paymentCredential` 两键去空白后必给其一（图片只收 base64 data URL），**仅 `PROCESSING` 可补**（其余状态 422），回包 `data` 为空对象 |
 | `GET /v2/account` | `queryAccounts` | `QueryAccounts` | 列签名 `actAs` 成员名下的余额户与保证金户，无入参 |
 | `/v2/*` 之外的端点 | `call<T>(config)` | `access.Call[T](ctx, client, method, path, payload)` | 逃生入口，签名与解信封复用同一条链路 |
 

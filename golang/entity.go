@@ -190,8 +190,8 @@ type PaymentCredential struct {
 	OriginalImageURL string `json:"originalImageURL,omitempty"`
 }
 
-// SupplyPaymentCredentialRequest 补录凭证报文 | 只收 PaymentCredential 这一键, 其余键服务端白名单丢弃
-type SupplyPaymentCredentialRequest struct {
+// RecoverCollectionOrderRequest 补单报文 | 只收 PaymentCredential 这一键, 其余键服务端白名单丢弃
+type RecoverCollectionOrderRequest struct {
 	// PaymentCredential 本次补录的凭证 | 按键合并, 已登记的另一个键不会被抹掉
 	PaymentCredential PaymentCredential `json:"paymentCredential"`
 }

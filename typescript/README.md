@@ -49,7 +49,7 @@ console.log(response.data.uniqueIdentifier, response.data.order.status); // 单�
 付款人已线下转账、单据还停在 `PROCESSING` 时，补一份凭证让平台推渠道补单：
 
 ```ts
-await client.supplyPaymentCredential('<收款单号>', {
+await client.recoverCollectionOrder('<收款单号>', {
   transactionIdentifier: 'UTR-1796540850349',
   originalImageURL: 'data:image/png;base64,iVBORw0KGgo=', // 只收 base64，服务端转存后落对象地址
 });
@@ -65,7 +65,7 @@ await client.supplyPaymentCredential('<收款单号>', {
 
 | 导出 | 说明 |
 |------|------|
-| `RerouteMoneyClient` | 客户端：`makePaymentOrder` / `makeCollectionOrder` / `queryPaymentOrder` / `queryCollectionOrder` / `supplyPaymentCredential` / `queryAccounts` / `call<T>` / `getHTTPClient` |
+| `RerouteMoneyClient` | 客户端：`makePaymentOrder` / `makeCollectionOrder` / `queryPaymentOrder` / `queryCollectionOrder` / `recoverCollectionOrder` / `queryAccounts` / `call<T>` / `getHTTPClient` |
 | `RerouteMoneyException` | 业务错误 | HTTP 可能是 200，但信封 `code !== 'OK'` 即抛，`code` / `message` 挂在实例上 |
 | `RerouteMoneyUtility` | `signRequest` / `sign` / `throwIfNotOk` | 自定义 http 客户端时可复用同一条签名链路 |
 | `PaymentOrder`, `CollectionOrder`, `ReceiptInformation`, `PaymentMethod`, `PaymentCredential`, `Amount`, `Currency`, `OrderResult`, `PaymentOrderResult`, `CollectionOrderResult`, `OrderStatus`, `OrderType`, `Account`, `RerouteMoneyResponse` | 实体类型 | 与后端 `/v2/*` 请求/响应口径对齐 |

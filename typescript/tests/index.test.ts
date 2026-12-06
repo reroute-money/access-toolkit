@@ -432,7 +432,7 @@ uwIDAQAB
     }
   });
 
-  test('supplyPaymentCredential', async () => {
+  test('recoverCollectionOrder', async () => {
     // 假网关 | 补单是 PATCH, 单号拼进路径、报文只包 paymentCredential 一键
     let outgoingMethod: string | undefined;
     let outgoingUrl: string | undefined;
@@ -459,7 +459,7 @@ uwIDAQAB
         transactionIdentifier: 'UTR-1796540850349',
         originalImageURL: 'data:image/png;base64,iVBORw0KGgo=',
       };
-      const result = await client.supplyPaymentCredential(
+      const result = await client.recoverCollectionOrder(
         'co-credential-1',
         paymentCredential,
       );

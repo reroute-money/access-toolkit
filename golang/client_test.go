@@ -377,7 +377,7 @@ func TestQueryCollectionOrder(t *testing.T) {
 	}
 }
 
-func TestSupplyPaymentCredential(t *testing.T) {
+func TestRecoverCollectionOrder(t *testing.T) {
 	const identifier = "96c89d4c-1111-4222-8333-444455556666"
 	client := serveWith(t, func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPatch {
@@ -402,7 +402,7 @@ func TestSupplyPaymentCredential(t *testing.T) {
 		_, _ = writer.Write([]byte(`{"code":"OK","data":{}}`))
 	})
 
-	response, err := client.SupplyPaymentCredential(context.Background(), identifier, PaymentCredential{
+	response, err := client.RecoverCollectionOrder(context.Background(), identifier, PaymentCredential{
 		TransactionIdentifier: "UTR-1796540850349",
 		OriginalImageURL:      "data:image/png;base64,iVBORw0KGgo=",
 	})
