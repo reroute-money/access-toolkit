@@ -149,6 +149,22 @@ func (client *Client) QueryCollectionOrder(ctx context.Context, identifier strin
 	return Call[CollectionOrderResult](ctx, client, http.MethodGet, "/v2/collection-order/"+identifier, nil)
 }
 
+// SupplyPaymentCredential 补录付款凭证（渠道补单）| identifier 与查单同口径：收款单号（响应顶层的 UniqueIdentifier,
+// 即 collection_orders 行自己的 uuid）、流水号（order.serialIdentity）或商户外部单号（order.externalIdentifier）;
+// 订单层的 order.uniqueIdentifier 不参与匹配
+//
+// 两键去空白后必给其一, 图片只收 base64 data URL; 按键合并, 已登记的另一个键不会被抹掉。
+// 只有处理中（OrderStatusProcessing）的代收单可补, 其余状态回 422。
+//
+// 补单只把凭证推给渠道, 不当场出结论 | 渠道受理后单据仍以订单推送或查单为准;
+// 渠道明确拒绝或该渠道不支持补单时报错, 此时凭证已落库、可换一个凭证号重提
+//
+// 回包的 Data 是空值 | 本接口只报成没成, 凭证内容不对外回显
+func (client *Client) SupplyPaymentCredential(ctx context.Context, identifier string, credential PaymentCredential) (*Response[PaymentCredential], error) {
+	// 单号拼进路径 | 服务端验签取 request.baseUrl, 所以规范串也必须带上含单号的完整路径
+	return Call[PaymentCredential](ctx, client, http.MethodPatch, "/v2/collection-order/"+identifier, SupplyPaymentCredentialRequest{PaymentCredential: credential})
+}
+
 // QueryAccounts 列出账户 | 回签名 actAs 成员名下的余额户与保证金户, 无入参
 func (client *Client) QueryAccounts(ctx context.Context) (*Response[[]Account], error) {
 	return Call[[]Account](ctx, client, http.MethodGet, "/v2/account", nil)

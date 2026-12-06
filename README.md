@@ -117,6 +117,7 @@ func main() {
 | `PUT /v2/collection-order` | `makeCollectionOrder` | `MakeCollectionOrder` | 代收下单，无收款信息，可带 `returnURL` 与可选 `paymentMethod`（`bKash` / `Nagad` / `JazzCash` / `Easypaisa`，大小写逐字精确） |
 | `GET /v2/payment-order/{identifier}` | `queryPaymentOrder` | `QueryPaymentOrder` | 查单，`identifier` 可传单据号（响应顶层 `uniqueIdentifier`）、流水号（`order.serialIdentity`）或商户外部单号；订单层的 `order.uniqueIdentifier` 不参与匹配 |
 | `GET /v2/collection-order/{identifier}` | `queryCollectionOrder` | `QueryCollectionOrder` | 同上 |
+| `PATCH /v2/collection-order/{identifier}` | `supplyPaymentCredential` | `SupplyPaymentCredential` | 补录付款凭证并推渠道补单，`identifier` 与查单同口径；`paymentCredential` 两键去空白后必给其一（图片只收 base64 data URL），**仅 `PROCESSING` 可补**（其余状态 422），回包 `data` 为空对象 |
 | `GET /v2/account` | `queryAccounts` | `QueryAccounts` | 列签名 `actAs` 成员名下的余额户与保证金户，无入参 |
 | `/v2/*` 之外的端点 | `call<T>(config)` | `access.Call[T](ctx, client, method, path, payload)` | 逃生入口，签名与解信封复用同一条链路 |
 
@@ -145,6 +146,7 @@ Authorization: Signature usingKey=..&actAs=..&generationTime=..&requestSignature
 - **币种**：全量开量，ISO 4217 三字码加链上出款用的 USDT 共 167 个，与后端 `Currency` 枚举同一张表（dinero.js 的 `currencies`）。TypeScript 版运行期直接引这张表，导出 `CURRENCIES` 与 `getCurrencyPrecision`（INR 2、VND 0、KWD 3、USDT 6）；Go 版没有标准库币种表，这个包又承诺零第三方依赖，所以同一张表以常量形式落在 `golang/currency.go`（手维护，与 TS 侧同源同序）。能不能换算成交另看该币种有没有配汇率与渠道。
 - **金额**：两侧币种必传，至少一侧金额完整，缺失侧由服务端按命中汇率补齐（找不到汇率直接报错）。`value` 一律为最小币种单位，小数位由币种本身决定（多数为分，VND/JPY 等无小数位，USDT 为 10^-6）。
 - **收款方式与支付方式**：代付 `ReceiptInformation` 主推 `WALLET` / `BANK` / `BLOCKCHAIN` 三档——`WALLET` 只带 `accountNumber`（移动钱包账号），`UPI`（`{ type: 'UPI', identifier }`）自 2026-12-05 起弃用，存量单据仍可解析，新接入一律用 `WALLET`。代收建单 `order.paymentMethod` 可选，取 `bKash` / `Nagad` / `JazzCash` / `Easypaisa` 四值之一（大小写逐字精确）：给了服务端就按渠道/产品支持的支付方式校验，查单与订单推送原样回显，没给则不校验。
+- **凭证补录与渠道补单**：付款人线下转账、渠道单据里已扣款但我方仍停在 `PROCESSING` 时，用 `PATCH /v2/collection-order/{identifier}` 补一份付款凭证（`paymentCredential{transactionIdentifier, originalImageURL}`），平台落库后推给该单的渠道做补单。`identifier` 与查单同口径；两键去空白后**必给其一**，图片只收 base64 data URL（服务端转存对象存储后落地址，外链地址拒收，上限 14M 字符）；按键合并，重复提交不会抹掉已登记的另一个键。**只有 `PROCESSING` 的单可补**，未支付/已驳回/已终态一律 422 拒收且凭证不落库。**补单不当场出结论**——受理成功也不翻转状态，最终仍以订单推送或查单为准；渠道明确拒绝或该渠道不支持补单时报错，此时凭证已落库，可换个凭证号重提（渠道有次数额度，别拿空提交去烧）。回包的 `data` 是空对象，本接口只报成没成，凭证内容不对外回显。
 - **幂等**：同一 `tenantMember` + `externalIdentifier` 重复下单复用库内单据；金额、收款信息、`returnURL` 不一致时报业务错——换了回跳地址就是另一笔导流口径，静默复用旧单会把付款人导回第一次登记的那个页面。
 - **状态**：`order.status` 取 `CREATED` / `PROCESSING` / `REJECTED` / `SUCCEEDED` / `FAILED` / `CANCELED`，终态是 `SUCCEEDED`、`FAILED` 与 `CANCELED`。`REJECTED` 是渠道驳回（仅代付单）：下游渠道明确拒绝了这一轮出款，平台不动资金也不推订单推送，等运营换渠道改派或人工置失败——改派成功后同一张单会重新往前走到 `SUCCEEDED`，人工判失败才落 `FAILED`。商户看到 `REJECTED` 只当「本轮未走通」，别落终态：既不要结算退款，也不要换单号重下（同一 `externalIdentifier` 会被幂等复用回这张驳回单），继续查单等平台给最终结论。
 - **到点自动撤销**：`order.cancelAt` 是平台给这笔单定的到期时刻（下单时定好，改派渠道不重置），到点仍停在 `CREATED` 的单由平台撤成 `CANCELED`，撤销同样会推订单推送。商户要盯的是这个时刻，别自己按「下单后 N 分钟」写死。

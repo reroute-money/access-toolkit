@@ -180,6 +180,22 @@ type CollectionOrder struct {
 	ReturnURL string `json:"returnURL,omitempty"`
 }
 
+// PaymentCredential 付款凭证 | 代收侧付款人「已付款」的交易凭据, 补录凭证（渠道补单）的入参;
+// 两键去空白后必给其一, 都空按参数非法拒收
+type PaymentCredential struct {
+	// TransactionIdentifier 交易凭证号 | 各渠道口径不同（UTR / TID / txn_id）, 填付款渠道给的那个号即可
+	TransactionIdentifier string `json:"transactionIdentifier,omitempty"`
+	// OriginalImageURL 凭证原件图片 | 只收 base64 data URL（data:image/png;base64,...）,
+	// 服务端转存对象存储后落地址; 外链地址直接拒收（未转存的链接随时失效）, 上限 14M 字符（解码后约 10MB）
+	OriginalImageURL string `json:"originalImageURL,omitempty"`
+}
+
+// SupplyPaymentCredentialRequest 补录凭证报文 | 只收 PaymentCredential 这一键, 其余键服务端白名单丢弃
+type SupplyPaymentCredentialRequest struct {
+	// PaymentCredential 本次补录的凭证 | 按键合并, 已登记的另一个键不会被抹掉
+	PaymentCredential PaymentCredential `json:"paymentCredential"`
+}
+
 // Money 金额 | 服务端回填后的金额, 两侧都完整
 type Money struct {
 	// Currency 币种

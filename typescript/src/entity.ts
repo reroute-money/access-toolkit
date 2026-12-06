@@ -99,6 +99,20 @@ export type CollectionOrder = {
   returnURL?: string;
 };
 
+/**
+ * 付款凭证 | 代收侧付款人「已付款」的交易凭据, 补录凭证（渠道补单）的入参。
+ * 两键去空白后**必给其一**, 都空按参数非法拒收
+ */
+export type PaymentCredential = {
+  /** 交易凭证号 | 各渠道口径不同（UTR / TID / txn_id）, 填付款渠道给的那个号即可 */
+  transactionIdentifier?: string;
+  /**
+   * 凭证原件图片 | 只收 base64 data URL（`data:image/png;base64,...`）, 服务端转存对象存储后落地址;
+   * 外链地址直接拒收（未转存的链接随时失效）, 上限 14M 字符（解码后约 10MB）
+   */
+  originalImageURL?: string;
+};
+
 export type RerouteMoneyResponse<T> = {
   code: string;
   message?: string;

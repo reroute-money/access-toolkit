@@ -78,6 +78,15 @@ func main() {
 - 代收下单：`client.MakeCollectionOrder(ctx, access.CollectionOrder{Order: ...})`，无收款信息；`Order.PaymentMethod` 可选（`PaymentMethodBKash` / `PaymentMethodNagad` / `PaymentMethodJazzCash` / `PaymentMethodEasypaisa`，取值大小写逐字精确），给了服务端按渠道/产品支持的支付方式校验并原样回显，没给不校验。
 - 收款方式：`ReceiptInformation` 主推 `WALLET`（`NewWalletReceipt(accountNumber)`，移动钱包账号）/ `BANK` / `BLOCKCHAIN`；`NewUPIReceipt` 与 `ReceiptTypeUPI` 已弃用（2026-12-05），存量单据仍可解析，新接入一律用 WALLET。
 - 查询：`client.QueryPaymentOrder(ctx, identifier)` / `client.QueryCollectionOrder(ctx, identifier)`，`identifier` 为**单据号**（下单响应顶层的 `uniqueIdentifier`，即 `collection_orders` / `payment_orders` 行自己的 uuid）、**流水号**（`order.serialIdentity`）或商户外部单号（`order.externalIdentifier`），命中别人的单返回业务错；订单层的 `order.uniqueIdentifier` 不参与匹配，拿它查必然查空。
+- 补录凭证（渠道补单）：`client.SupplyPaymentCredential(ctx, identifier, access.PaymentCredential{...})`，`identifier` 与查单同口径。两键去空白后必给其一，`OriginalImageURL` 只收 base64 data URL（服务端转存对象存储后落地址，外链地址拒收）；按键合并，已登记的另一个键不会被抹掉。**只有 `PROCESSING` 的代收单可补**，其余状态回 422 且凭证不落库。回包的 `Data` 是空值——本接口只报成没成，凭证内容不对外回显。补单只把凭证推给渠道，不当场出结论：受理后仍以订单推送或查单为准；渠道明确拒绝或该渠道不支持补单时报错，此时凭证已落库、可换一个凭证号重提。
+
+```go
+_, err = client.SupplyPaymentCredential(ctx, "96c89d4c-1111-4222-8333-444455556666", access.PaymentCredential{
+	TransactionIdentifier: "UTR-1796540850349",
+	OriginalImageURL:      "data:image/png;base64,iVBORw0KGgo=", // 只收 base64
+})
+```
+
 - 账户：`client.QueryAccounts(ctx)` 列签名 `actAs` 成员名下的余额户与保证金户，无入参。
 - 幂等：同一 `tenantMember` + `externalIdentifier` 重复下单复用库内单据；金额/收款信息/`returnURL` 不一致时报业务错（换了回跳地址就是另一笔导流口径，静默复用旧单会把付款人导回第一次登记的那个页面）。
 - `/v2/*` 之外的端点用 `access.Call[T](ctx, client, method, path, payload)`（对应 TS 的 `client.call<T>()`）。

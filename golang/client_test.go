@@ -377,6 +377,43 @@ func TestQueryCollectionOrder(t *testing.T) {
 	}
 }
 
+func TestSupplyPaymentCredential(t *testing.T) {
+	const identifier = "96c89d4c-1111-4222-8333-444455556666"
+	client := serveWith(t, func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodPatch {
+			t.Errorf("method = %s, want PATCH", request.Method)
+		}
+		// 单号拼进路径 | 与查单同口径（收款单号、流水号、外部单号）
+		if request.URL.Path != "/v2/collection-order/"+identifier {
+			t.Errorf("path = %s", request.URL.Path)
+		}
+		rawBody, err := io.ReadAll(request.Body)
+		if err != nil {
+			t.Errorf("读请求体失败: %v", err)
+		}
+		// 报文只包 paymentCredential 一键 | 图片给 base64 data URL, 服务端转存对象存储后落地址
+		const wantBody = `{"paymentCredential":{"transactionIdentifier":"UTR-1796540850349","originalImageURL":"data:image/png;base64,iVBORw0KGgo="}}`
+		if string(rawBody) != wantBody {
+			t.Errorf("请求体不一致:\n got  %s\n want %s", rawBody, wantBody)
+		}
+		// 签名要覆盖 PATCH 方法、含单号的路径与请求体字节, 三者任一对不上服务端验签就失败
+		verifyLikeBackend(t, request, rawBody)
+		// 只报成败 | data 是空对象, 凭证内容不回显
+		_, _ = writer.Write([]byte(`{"code":"OK","data":{}}`))
+	})
+
+	response, err := client.SupplyPaymentCredential(context.Background(), identifier, PaymentCredential{
+		TransactionIdentifier: "UTR-1796540850349",
+		OriginalImageURL:      "data:image/png;base64,iVBORw0KGgo=",
+	})
+	if err != nil {
+		t.Fatalf("补录失败: %v", err)
+	}
+	if response.Data != (PaymentCredential{}) {
+		t.Errorf("data = %+v, want 空对象", response.Data)
+	}
+}
+
 func TestQueryAccounts(t *testing.T) {
 	client := serveWith(t, func(writer http.ResponseWriter, request *http.Request) {
 		if request.URL.Path != "/v2/account" {

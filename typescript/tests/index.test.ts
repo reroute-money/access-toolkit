@@ -432,6 +432,48 @@ uwIDAQAB
     }
   });
 
+  test('supplyPaymentCredential', async () => {
+    // 假网关 | 补单是 PATCH, 单号拼进路径、报文只包 paymentCredential 一键
+    let outgoingMethod: string | undefined;
+    let outgoingUrl: string | undefined;
+    let outgoingBody: string | undefined;
+    let outgoingAuthorization: string | undefined;
+    const httpClient = client.getHTTPClient();
+    const originalAdapter = httpClient.defaults.adapter;
+    httpClient.defaults.adapter = async (config) => {
+      outgoingMethod = config.method?.toUpperCase();
+      outgoingUrl = config.url;
+      outgoingBody = config.data as string;
+      outgoingAuthorization = config.headers.get('Authorization') ?? undefined;
+      return {
+        data: { code: 'OK', data: {} },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+    try {
+      // 只报成败 | 回包 data 是空对象, 凭证内容不回显
+      const paymentCredential = {
+        transactionIdentifier: 'UTR-1796540850349',
+        originalImageURL: 'data:image/png;base64,iVBORw0KGgo=',
+      };
+      const result = await client.supplyPaymentCredential(
+        'co-credential-1',
+        paymentCredential,
+      );
+      // -
+      expect(outgoingMethod).toBe('PATCH');
+      expect(outgoingUrl).toBe('/v2/collection-order/co-credential-1');
+      expect(JSON.parse(outgoingBody!)).toEqual({ paymentCredential });
+      expect(outgoingAuthorization).toMatch(/^Signature usingKey=/);
+      expect(result.data).toEqual({});
+    } finally {
+      httpClient.defaults.adapter = originalAdapter;
+    }
+  });
+
   test('queryPaymentOrder', async () => {
     // 先落一张单, 再按平台单号查回
     const made = await client.makePaymentOrder({
