@@ -333,6 +333,33 @@ func TestParseMerchantNotifyPaymentDocument(t *testing.T) {
 	}
 }
 
+func TestParseMerchantNotifyWalletReceiptAndPaymentMethod(t *testing.T) {
+	// WALLET 收款形态 + 代收单回显的 paymentMethod | 报文按后端 filterField 口径原样解析
+	body := `{"uniqueIdentifier":"co-w-1","order":{"uniqueIdentifier":"o-9","externalIdentifier":"co-w-1","type":"COLLECTION","status":"SUCCEEDED","paymentMethod":"bKash"}}`
+
+	notify, err := ParseMerchantNotify([]byte(body))
+	if err != nil {
+		t.Fatalf("解报文失败: %v", err)
+	}
+	if notify.Order.PaymentMethod != PaymentMethodBKash {
+		t.Errorf("order.paymentMethod = %q, want bKash", notify.Order.PaymentMethod)
+	}
+
+	body = `{"uniqueIdentifier":"po-w-1","type":"WALLET","receiptInformation":{"type":"WALLET","accountNumber":"01712345678"},"order":{"uniqueIdentifier":"o-10","status":"SUCCEEDED","type":"PAYMENT"}}`
+	if notify, err = ParseMerchantNotify([]byte(body)); err != nil {
+		t.Fatalf("解报文失败: %v", err)
+	}
+	if notify.Type != ReceiptTypeWALLET {
+		t.Errorf("type = %q, want WALLET", notify.Type)
+	}
+	if notify.ReceiptInformation == nil ||
+		notify.ReceiptInformation.Type != ReceiptTypeWALLET ||
+		notify.ReceiptInformation.AccountNumber != "01712345678" ||
+		notify.ReceiptInformation.Identifier != "" {
+		t.Errorf("receiptInformation = %+v", notify.ReceiptInformation)
+	}
+}
+
 func TestParseMerchantNotifyRejectsMalformedBody(t *testing.T) {
 	if _, err := ParseMerchantNotify([]byte(`<html>bad gateway</html>`)); !errors.Is(err, ErrNotifyBodyInvalid) {
 		t.Fatalf("期望 ErrNotifyBodyInvalid, 实际 %v", err)

@@ -60,7 +60,7 @@ func main() {
 			ExternalIdentifier: "32730576-e8c8-415f-a648-9b1568f1e992",
 			Product:            access.Product{Type: "ONLINE_PAY"},
 		},
-		ReceiptInformation: access.NewUPIReceipt("payee@okhdfcbank"),
+		ReceiptInformation: access.NewWalletReceipt("01712345678"),
 	})
 	if err != nil {
 		// 业务失败（HTTP 200 但 code != OK）用 errors.As 取错误码
@@ -75,7 +75,8 @@ func main() {
 }
 ```
 
-- 代收下单：`client.MakeCollectionOrder(ctx, access.CollectionOrder{Order: ...})`，无收款信息。
+- 代收下单：`client.MakeCollectionOrder(ctx, access.CollectionOrder{Order: ...})`，无收款信息；`Order.PaymentMethod` 可选（`PaymentMethodBKash` / `PaymentMethodNagad` / `PaymentMethodJazzCash` / `PaymentMethodEasypaisa`，取值大小写逐字精确），给了服务端按渠道/产品支持的支付方式校验并原样回显，没给不校验。
+- 收款方式：`ReceiptInformation` 主推 `WALLET`（`NewWalletReceipt(accountNumber)`，移动钱包账号）/ `BANK` / `BLOCKCHAIN`；`NewUPIReceipt` 与 `ReceiptTypeUPI` 已弃用（2026-12-05），存量单据仍可解析，新接入一律用 WALLET。
 - 查询：`client.QueryPaymentOrder(ctx, identifier)` / `client.QueryCollectionOrder(ctx, identifier)`，`identifier` 为**单据号**（下单响应顶层的 `uniqueIdentifier`，即 `collection_orders` / `payment_orders` 行自己的 uuid）、**流水号**（`order.serialIdentity`）或商户外部单号（`order.externalIdentifier`），命中别人的单返回业务错；订单层的 `order.uniqueIdentifier` 不参与匹配，拿它查必然查空。
 - 账户：`client.QueryAccounts(ctx)` 列签名 `actAs` 成员名下的余额户与保证金户，无入参。
 - 幂等：同一 `tenantMember` + `externalIdentifier` 重复下单复用库内单据；金额/收款信息/`returnURL` 不一致时报业务错（换了回跳地址就是另一笔导流口径，静默复用旧单会把付款人导回第一次登记的那个页面）。
@@ -133,7 +134,7 @@ Authorization: Signature usingKey=..&actAs=..&generationTime=..&requestSignature
 |----|------------|--------|
 | HTTP | axios + `transformRequest` 内签名 | `net/http`，先序列化再签名 |
 | 可选金额 | `value?: number` | `Value *int64`（`nil` 即不下发该字段） |
-| 收款信息 | 联合类型 | 单结构体 + `NewUPIReceipt` / `NewBankReceipt` / `NewBlockchainReceipt` 构造 |
+| 收款信息 | 联合类型（`WALLET` / `BANK` / `BLOCKCHAIN`，`UPI` 已弃用） | 单结构体 + `NewWalletReceipt` / `NewBankReceipt` / `NewBlockchainReceipt` 构造（`NewUPIReceipt` 已弃用） |
 | 下单入参 | `DeepPartial<T>` | 字段直接可选（`omitempty`） |
 | 业务错误 | throw `RerouteMoneyException` | 返回 `*access.Error`（`Code` / `Message`），配 `errors.As` |
 | 响应单据 | 复用请求类型 | `OrderResult`，只声明商户侧消费的字段，多余字段解析时忽略 |

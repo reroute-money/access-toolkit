@@ -2,7 +2,6 @@ import {
   AxiosError,
   AxiosInstance,
   AxiosRequestConfig,
-  AxiosResponse,
   create,
   mergeConfig,
 } from 'axios';

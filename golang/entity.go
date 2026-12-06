@@ -17,9 +17,25 @@ type ReceiptType string
 
 // 收款方式取值
 const (
-	ReceiptTypeUPI        ReceiptType = "UPI"
+	// ReceiptTypeUPI UPI 按 VPA 直转
+	//
+	// Deprecated: 已弃用（2026-12-05）| 存量单据仍可读回, 新接入一律用 ReceiptTypeWALLET
+	ReceiptTypeUPI ReceiptType = "UPI"
+	// ReceiptTypeWALLET 钱包 | 按收款账号打款（bKash / Nagad / JazzCash / Easypaisa 这类移动钱包账户）
+	ReceiptTypeWALLET     ReceiptType = "WALLET"
 	ReceiptTypeBANK       ReceiptType = "BANK"
 	ReceiptTypeBLOCKCHAIN ReceiptType = "BLOCKCHAIN"
+)
+
+// PaymentMethod 支付方式 | 移动钱包类支付渠道的品牌枚举, 取值须逐字精确（大小写敏感）
+type PaymentMethod string
+
+// 支付方式取值
+const (
+	PaymentMethodBKash     PaymentMethod = "bKash"
+	PaymentMethodNagad     PaymentMethod = "Nagad"
+	PaymentMethodJazzCash  PaymentMethod = "JazzCash"
+	PaymentMethodEasypaisa PaymentMethod = "Easypaisa"
 )
 
 // Chain 链名 | 仅 BLOCKCHAIN 收款方式使用
@@ -31,16 +47,18 @@ const (
 	ChainEthereum Chain = "ETHEREUM"
 )
 
-// ReceiptInformation 收款信息 | 后端是 UPI / BANK / BLOCKCHAIN 三选一的联合类型,
+// ReceiptInformation 收款信息 | 后端是 UPI / WALLET / BANK / BLOCKCHAIN 四选一的联合类型（UPI 已弃用）,
 // Go 侧摊平成一张 omitempty 全字段表, 序列化字节与联合类型一致。
 //
-// 优先用 NewUPIReceipt / NewBankReceipt / NewBlockchainReceipt 构造, 避免填出不合法组合。
+// 优先用 NewWalletReceipt / NewBankReceipt / NewBlockchainReceipt 构造, 避免填出不合法组合。
 type ReceiptInformation struct {
 	// Type 收款方式 | 必传
 	Type ReceiptType `json:"type"`
 	// Identifier UPI VPA | type=UPI 时必填
+	//
+	// Deprecated: UPI 形态已弃用（2026-12-05）, 新单用 AccountNumber + type=WALLET
 	Identifier string `json:"identifier,omitempty"`
-	// AccountNumber 银行账号 | type=BANK 时必填
+	// AccountNumber 收款账号 | type=WALLET（移动钱包号）或 type=BANK（银行账号）时必填
 	AccountNumber string `json:"accountNumber,omitempty"`
 	// PayeeName 户名 | type=BANK 时必填
 	PayeeName string `json:"payeeName,omitempty"`
@@ -55,8 +73,15 @@ type ReceiptInformation struct {
 }
 
 // NewUPIReceipt UPI 收款 | 只给 VPA
+//
+// Deprecated: UPI 形态已弃用（2026-12-05）, 新接入用 NewWalletReceipt
 func NewUPIReceipt(identifier string) ReceiptInformation {
 	return ReceiptInformation{Type: ReceiptTypeUPI, Identifier: identifier}
+}
+
+// NewWalletReceipt 钱包收款 | 移动钱包账户口径（bKash / Nagad / JazzCash / Easypaisa）, 只给收款账号
+func NewWalletReceipt(accountNumber string) ReceiptInformation {
+	return ReceiptInformation{Type: ReceiptTypeWALLET, AccountNumber: accountNumber}
 }
 
 // NewBankReceipt 银行收款 | 账号 / 户名 / 收款行编码 / 开户行
@@ -127,6 +152,8 @@ type OrderRequest struct {
 	ExternalIdentifier string `json:"externalIdentifier"`
 	// Product 产品
 	Product Product `json:"product"`
+	// PaymentMethod 支付方式 | 可选：代收建单指定移动钱包品牌（取值须逐字精确）, 给了服务端按渠道/产品支持的支付方式校验, 没给不校验
+	PaymentMethod PaymentMethod `json:"paymentMethod,omitempty"`
 	// CallbackURL 回调地址 | 可空
 	CallbackURL string `json:"callbackURL,omitempty"`
 	// Payer 付款方 | 自定义身份信息, 全部可选; 渠道适配器优先用这里的值（YourPay 代收四键）, 响应与推送不回显, 不参与幂等比较
@@ -217,6 +244,8 @@ type OrderResult struct {
 	Type OrderType `json:"type"`
 	// Status 订单状态
 	Status OrderStatus `json:"status"`
+	// PaymentMethod 支付方式 | 下单指定的那一笔原样回显, 没指定则为空
+	PaymentMethod PaymentMethod `json:"paymentMethod,omitempty"`
 	// CancelAt 自动撤销时刻 | 到点仍未落定的单由平台撤成 CANCELED; 下单时定好, 改派渠道不重置
 	CancelAt *time.Time `json:"cancelAt,omitempty"`
 	// PaymentAmount 付款金额

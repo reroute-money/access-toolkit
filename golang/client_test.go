@@ -246,6 +246,79 @@ func TestMakeCollectionOrderWithPayer(t *testing.T) {
 	}
 }
 
+func TestMakeCollectionOrderWithPaymentMethod(t *testing.T) {
+	client := serveWith(t, func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/v2/collection-order" {
+			t.Errorf("path = %s", request.URL.Path)
+		}
+		rawBody, err := io.ReadAll(request.Body)
+		if err != nil {
+			t.Errorf("读请求体失败: %v", err)
+		}
+		// 带 paymentMethod 建单 | 出站 JSON 逐字带出, 取值大小写精确
+		if want := `{"order":{"paymentAmount":{"currency":"BDT","value":100},"receiptAmount":{"currency":"BDT"},"externalIdentifier":"co-pm-1","product":{"type":"ONLINE_RECEIVE"},"paymentMethod":"bKash"}}`; string(rawBody) != want {
+			t.Errorf("请求体不一致:\n got  %s\n want %s", rawBody, want)
+		}
+		verifyLikeBackend(t, request, rawBody)
+		_, _ = writer.Write([]byte(`{"code":"OK","data":{"uniqueIdentifier":"co-pm-1","order":{"uniqueIdentifier":"o-5","status":"CREATED","paymentMethod":"bKash"}}}`))
+	})
+
+	response, err := client.MakeCollectionOrder(context.Background(), CollectionOrder{
+		Order: OrderRequest{
+			PaymentAmount:      Amount{Currency: CurrencyBDT, Value: ptr(int64(100))},
+			ReceiptAmount:      Amount{Currency: CurrencyBDT},
+			ExternalIdentifier: "co-pm-1",
+			Product:            Product{Type: "ONLINE_RECEIVE"},
+			PaymentMethod:      PaymentMethodBKash,
+		},
+	})
+	if err != nil {
+		t.Fatalf("下单失败: %v", err)
+	}
+	// 回显原样带回
+	if response.Data.Order.PaymentMethod != PaymentMethodBKash {
+		t.Errorf("order.paymentMethod = %s", response.Data.Order.PaymentMethod)
+	}
+}
+
+func TestMakePaymentOrderWithWalletReceipt(t *testing.T) {
+	client := serveWith(t, func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/v2/payment-order" {
+			t.Errorf("path = %s", request.URL.Path)
+		}
+		rawBody, err := io.ReadAll(request.Body)
+		if err != nil {
+			t.Errorf("读请求体失败: %v", err)
+		}
+		// WALLET 收款 | 序列化只带 type + accountNumber, identifier 段整个省略
+		if !strings.Contains(string(rawBody), `"receiptInformation":{"type":"WALLET","accountNumber":"01712345678"}`) {
+			t.Errorf("请求体收款信息不对: %s", rawBody)
+		}
+		verifyLikeBackend(t, request, rawBody)
+		_, _ = writer.Write([]byte(`{"code":"OK","data":{"uniqueIdentifier":"po-w-1","order":{"uniqueIdentifier":"o-6","status":"CREATED"},"type":"WALLET","receiptInformation":{"type":"WALLET","accountNumber":"01712345678"}}}`))
+	})
+
+	response, err := client.MakePaymentOrder(context.Background(), PaymentOrder{
+		Order: OrderRequest{
+			PaymentAmount:      Amount{Currency: CurrencyBDT, Value: ptr(int64(100))},
+			ReceiptAmount:      Amount{Currency: CurrencyBDT},
+			ExternalIdentifier: "po-w-1",
+			Product:            Product{Type: "ONLINE_PAY"},
+		},
+		ReceiptInformation: NewWalletReceipt("01712345678"),
+	})
+	if err != nil {
+		t.Fatalf("下单失败: %v", err)
+	}
+	if response.Data.Type != ReceiptTypeWALLET {
+		t.Errorf("type = %s", response.Data.Type)
+	}
+	if response.Data.ReceiptInformation == nil ||
+		response.Data.ReceiptInformation.AccountNumber != "01712345678" {
+		t.Errorf("receiptInformation = %+v", response.Data.ReceiptInformation)
+	}
+}
+
 func TestQueryPaymentOrder(t *testing.T) {
 	const identifier = "96c89d4c-1111-4222-8333-444455556666"
 	var signedPath string

@@ -58,7 +58,7 @@ const response = await client.makePaymentOrder({
     receiptAmount: { currency: 'INR' }, // 只给币种 → 服务端按命中汇率补齐
     product: { type: 'ONLINE_PAY' },
   },
-  receiptInformation: { type: 'UPI', identifier: 'payee@okhdfcbank' },
+  receiptInformation: { type: 'WALLET', accountNumber: '01712345678' },
 });
 
 console.log(response.data.uniqueIdentifier, response.data.order.status);
@@ -96,7 +96,7 @@ func main() {
 			ExternalIdentifier: "...",
 			Product:            access.Product{Type: "ONLINE_PAY"},
 		},
-		ReceiptInformation: access.NewUPIReceipt("payee@okhdfcbank"),
+		ReceiptInformation: access.NewWalletReceipt("01712345678"),
 	})
 	if err != nil {
 		var businessError *access.Error
@@ -114,7 +114,7 @@ func main() {
 | 方法 | TS | Go | 说明 |
 |------|----|----|------|
 | `PUT /v2/payment-order` | `makePaymentOrder` | `MakePaymentOrder` | 代付下单，收款信息必传（`ReceiptInformation`） |
-| `PUT /v2/collection-order` | `makeCollectionOrder` | `MakeCollectionOrder` | 代收下单，无收款信息，可带 `returnURL` |
+| `PUT /v2/collection-order` | `makeCollectionOrder` | `MakeCollectionOrder` | 代收下单，无收款信息，可带 `returnURL` 与可选 `paymentMethod`（`bKash` / `Nagad` / `JazzCash` / `Easypaisa`，大小写逐字精确） |
 | `GET /v2/payment-order/{identifier}` | `queryPaymentOrder` | `QueryPaymentOrder` | 查单，`identifier` 可传单据号（响应顶层 `uniqueIdentifier`）、流水号（`order.serialIdentity`）或商户外部单号；订单层的 `order.uniqueIdentifier` 不参与匹配 |
 | `GET /v2/collection-order/{identifier}` | `queryCollectionOrder` | `QueryCollectionOrder` | 同上 |
 | `GET /v2/account` | `queryAccounts` | `QueryAccounts` | 列签名 `actAs` 成员名下的余额户与保证金户，无入参 |
@@ -144,6 +144,7 @@ Authorization: Signature usingKey=..&actAs=..&generationTime=..&requestSignature
 - **导流读 `redirectURL`**：代收响应与订单推送里的 `redirectURL` 是**我方收银台地址**（`{收银台基地址}/collection-order/{流水号}`），商户据此把付款人导过去；这笔单的流水号还没生成时整列不下发。`returnURL` 只作为**下单入参**（付款完成后由收银台带着单号与状态跳回这里）——响应与推送里那一列回的不是登记值（历史上被回成收银台地址），语义不可信，所以两个 SDK 的结果类型都不声明它；登记的那份请商户侧自己留存。平台不校验登记值归属哪个域名；渠道回填的原始支付页只给我方收银台，不进商户报文。
 - **币种**：全量开量，ISO 4217 三字码加链上出款用的 USDT 共 167 个，与后端 `Currency` 枚举同一张表（dinero.js 的 `currencies`）。TypeScript 版运行期直接引这张表，导出 `CURRENCIES` 与 `getCurrencyPrecision`（INR 2、VND 0、KWD 3、USDT 6）；Go 版没有标准库币种表，这个包又承诺零第三方依赖，所以同一张表以常量形式落在 `golang/currency.go`（手维护，与 TS 侧同源同序）。能不能换算成交另看该币种有没有配汇率与渠道。
 - **金额**：两侧币种必传，至少一侧金额完整，缺失侧由服务端按命中汇率补齐（找不到汇率直接报错）。`value` 一律为最小币种单位，小数位由币种本身决定（多数为分，VND/JPY 等无小数位，USDT 为 10^-6）。
+- **收款方式与支付方式**：代付 `ReceiptInformation` 主推 `WALLET` / `BANK` / `BLOCKCHAIN` 三档——`WALLET` 只带 `accountNumber`（移动钱包账号），`UPI`（`{ type: 'UPI', identifier }`）自 2026-12-05 起弃用，存量单据仍可解析，新接入一律用 `WALLET`。代收建单 `order.paymentMethod` 可选，取 `bKash` / `Nagad` / `JazzCash` / `Easypaisa` 四值之一（大小写逐字精确）：给了服务端就按渠道/产品支持的支付方式校验，查单与订单推送原样回显，没给则不校验。
 - **幂等**：同一 `tenantMember` + `externalIdentifier` 重复下单复用库内单据；金额、收款信息、`returnURL` 不一致时报业务错——换了回跳地址就是另一笔导流口径，静默复用旧单会把付款人导回第一次登记的那个页面。
 - **状态**：`order.status` 取 `CREATED` / `PROCESSING` / `REJECTED` / `SUCCEEDED` / `FAILED` / `CANCELED`，终态是 `SUCCEEDED`、`FAILED` 与 `CANCELED`。`REJECTED` 是渠道驳回（仅代付单）：下游渠道明确拒绝了这一轮出款，平台不动资金也不推订单推送，等运营换渠道改派或人工置失败——改派成功后同一张单会重新往前走到 `SUCCEEDED`，人工判失败才落 `FAILED`。商户看到 `REJECTED` 只当「本轮未走通」，别落终态：既不要结算退款，也不要换单号重下（同一 `externalIdentifier` 会被幂等复用回这张驳回单），继续查单等平台给最终结论。
 - **到点自动撤销**：`order.cancelAt` 是平台给这笔单定的到期时刻（下单时定好，改派渠道不重置），到点仍停在 `CREATED` 的单由平台撤成 `CANCELED`，撤销同样会推订单推送。商户要盯的是这个时刻，别自己按「下单后 N 分钟」写死。

@@ -6,9 +6,20 @@ export type Amount = {
   value?: number;
 };
 
-/** 收款信息 | 与后端 ReceiptInformation 对齐：UPI 只给 VPA，银行给账号/户名/收款行编码/开户行，链上给链名/地址 */
+/**
+ * 支付方式 | 移动钱包类支付渠道的品牌枚举, 取值须逐字精确（大小写敏感）;
+ * 代收下单可指定, 服务端据此匹配渠道/产品支持的支付方式, 不传则不校验
+ */
+export type PaymentMethod = 'bKash' | 'Nagad' | 'JazzCash' | 'Easypaisa';
+
+/**
+ * 收款信息 | 与后端 ReceiptInformation 对齐：钱包给收款账号, 银行给账号/户名/收款行编码/开户行, 链上给链名/地址
+ *
+ * UPI 形态已弃用（2026-12-05）| 存量单据仍可读回, 新接入一律用 WALLET
+ */
 export type ReceiptInformation =
-  | { type: 'UPI'; identifier: string }
+  | { type: 'UPI'; identifier: string } // @deprecated 已弃用, 新单收款方式用 WALLET
+  | { type: 'WALLET'; accountNumber: string }
   | {
       type: 'BANK';
       accountNumber: string;
@@ -71,6 +82,8 @@ export type CollectionOrder = {
     receiptAmount: Amount;
     externalIdentifier: string;
     product: { type: string };
+    /** 支付方式 | 可选, 取值须逐字精确（如 `bKash`）; 给了服务端就按渠道/产品支持的支付方式校验, 没给不校验 */
+    paymentMethod?: PaymentMethod;
     callbackURL?: string;
     /** 付款方 | 自定义身份信息, 全部可选; 渠道适配器优先用这里的值（YourPay 代收四键）, 响应与推送不回显, 不参与幂等比较 */
     payer?: OrderPartyInformation;
@@ -141,6 +154,8 @@ export type OrderResult = {
   externalIdentifier: string;
   type: OrderType;
   status: OrderStatus;
+  /** 支付方式 | 下单指定的那一笔原样回显, 没指定则为空 */
+  paymentMethod?: PaymentMethod;
   /** 自动撤销时刻 | 到点仍未落定的单由平台撤成 `CANCELED`; 下单时定好, 改派渠道不重置 */
   cancelAt?: string;
   paymentAmount: Money;

@@ -320,6 +320,118 @@ uwIDAQAB
     }
   });
 
+  test('makeCollectionOrderWithPaymentMethod', async () => {
+    // 假网关 | 截出站字节检查 paymentMethod 透传, 回显按后端口径原样带回
+    let outgoingBody: string | undefined;
+    const httpClient = client.getHTTPClient();
+    const originalAdapter = httpClient.defaults.adapter;
+    httpClient.defaults.adapter = async (config) => {
+      outgoingBody = config.data as string;
+      return {
+        data: {
+          code: 'OK',
+          data: {
+            uniqueIdentifier: 'co-pm-1',
+            order: {
+              uniqueIdentifier: 'o-5',
+              status: 'CREATED',
+              paymentMethod: 'bKash',
+            },
+          },
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+    try {
+      // 带 paymentMethod 建单 | 大小写逐字精确, 出站 JSON 原样带出
+      const result = await client.makeCollectionOrder({
+        order: {
+          paymentAmount: {
+            currency: 'BDT',
+            value: 100,
+          },
+          receiptAmount: {
+            currency: 'BDT',
+          },
+          externalIdentifier: 'co-pm-1',
+          product: {
+            type: 'ONLINE_RECEIVE',
+          },
+          paymentMethod: 'bKash',
+        },
+      });
+      // -
+      expect(JSON.parse(outgoingBody!).order.paymentMethod).toBe('bKash');
+      expect(result.data.order.paymentMethod).toBe('bKash');
+    } finally {
+      httpClient.defaults.adapter = originalAdapter;
+    }
+  });
+
+  test('makePaymentOrderWithWalletReceipt', async () => {
+    // 假网关 | WALLET 收款只带 accountNumber, 回显原样解析
+    let outgoingBody: string | undefined;
+    const httpClient = client.getHTTPClient();
+    const originalAdapter = httpClient.defaults.adapter;
+    httpClient.defaults.adapter = async (config) => {
+      outgoingBody = config.data as string;
+      return {
+        data: {
+          code: 'OK',
+          data: {
+            uniqueIdentifier: 'po-wallet-1',
+            order: { uniqueIdentifier: 'o-6', status: 'CREATED' },
+            type: 'WALLET',
+            receiptInformation: {
+              type: 'WALLET',
+              accountNumber: '01712345678',
+            },
+          },
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+    try {
+      const result = await client.makePaymentOrder({
+        order: {
+          paymentAmount: {
+            currency: 'BDT',
+            value: 100,
+          },
+          receiptAmount: {
+            currency: 'BDT',
+          },
+          externalIdentifier: 'po-wallet-1',
+          product: {
+            type: 'ONLINE_PAY',
+          },
+        },
+        receiptInformation: {
+          type: 'WALLET',
+          accountNumber: '01712345678',
+        },
+      });
+      // -
+      expect(JSON.parse(outgoingBody!).receiptInformation).toEqual({
+        type: 'WALLET',
+        accountNumber: '01712345678',
+      });
+      expect(result.data.type).toBe('WALLET');
+      expect(result.data.receiptInformation).toEqual({
+        type: 'WALLET',
+        accountNumber: '01712345678',
+      });
+    } finally {
+      httpClient.defaults.adapter = originalAdapter;
+    }
+  });
+
   test('queryPaymentOrder', async () => {
     // 先落一张单, 再按平台单号查回
     const made = await client.makePaymentOrder({
